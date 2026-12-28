@@ -32,7 +32,9 @@ To roll back, close the game, remove only the `locator_heads_horizon-0.2.0-alpha
 
 The pinned `cargo-horizon-mod` source has no project-file exclusion setting. Its package reader ignores `.git`, `target` and `.horizon`, but errors when it finds an unexpected Rust or TOML file elsewhere in the project. The use scanner also sees computed includes from development harnesses. Do not build from the repository root.
 
-Use the allowlisted staging script instead. It copies only `horizon-mod.toml`, `Cargo.toml` (plus `Cargo.lock` or `build.rs` if present), `README.md`, `LICENSE`, `COPYING`, `src/`, and optional `assets/`, `data/`, and `icon.png` into a fresh temporary directory. Verification, benchmarks, reports and Git data stay in the repository and are not copied. The script runs the official build, package check and pinned-build fit check, inspects archive paths, then writes a separately named package without overwriting an existing one.
+Use the allowlisted staging script instead. It copies only `horizon-mod.toml`, `Cargo.toml` (plus `Cargo.lock` or `build.rs` if present), `README.md`, `LICENSE`, `COPYING`, `src/`, and optional `assets/`, `data/`, and `icon.png` into a fresh temporary directory. Verification, benchmarks, reports and Git data stay in the repository and are not copied.
+
+For a manifest with `[[native.mixin]]`, the pinned `cargo horizon-mod build` first writes the source `.hmod`, then exits nonzero when its separate direct native compiler refuses game-modifying native features. The script captures and prints the full output and original exit status. It continues only for that exact refusal and only if a new nonempty archive exists; every other build failure stops. It then runs official `cargo horizon-mod check` and exact-build `fits`, verifies the packaged manifest and archive paths, and only then writes the separately named package without overwriting an existing one. This does not build or validate the launcher's native mixin compilation.
 
 ```sh
 packaging/build-alpha.sh --stage-check

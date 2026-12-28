@@ -58,24 +58,72 @@ elif [[ $# -gt 0 ]]; then
     exit 2
 fi
 
+package="$stage/target/horizon-mod/locator_heads_horizon.hmod"
+if [[ -e "$package" || -L "$package" ]]; then
+    echo 'Fresh staging directory unexpectedly already contains the package output.' >&2
+    exit 1
+fi
+
+build_log="$stage/cargo-horizon-mod-build.log"
+if (cd "$stage" && cargo horizon-mod build) >"$build_log" 2>&1; then
+    build_status=0
+else
+    build_status=$?
+fi
+printf 'cargo horizon-mod build exit status: %s\n' "$build_status"
+cat "$build_log"
+
+if [[ ! -f "$package" || -L "$package" || ! -s "$package" ]]; then
+    echo 'cargo horizon-mod build did not create a fresh nonempty source archive.' >&2
+    exit 1
+fi
+
+expected_refusal='error: locator_heads_horizon: uses game-modifying native features ([[native.mixin]]) which are not yet supported by direct `cargo horizon-mod build`'
+if (( build_status != 0 )); then
+    error_lines=$(grep '^error:' "$build_log" || true)
+    if [[ "$error_lines" != "$expected_refusal" ]]; then
+        echo 'Rejecting build failure: it does not match the known direct native-mixin compilation refusal.' >&2
+        exit "$build_status"
+    fi
+    printf 'Recognized direct native-mixin compilation refusal (status %s); source archive exists. Continuing with package-only validation.\n' "$build_status"
+elif grep -q '^error:' "$build_log"; then
+    echo 'Build returned success but emitted an error diagnostic; rejecting it.' >&2
+    exit 1
+fi
+
 (
     cd "$stage"
-    cargo horizon-mod build
-    package="$stage/target/horizon-mod/locator_heads_horizon.hmod"
     cargo horizon-mod check "$package"
     cargo horizon-mod fits "$package" --build "$horizon"
-    python3 - "$package" <<'PY'
+)
+
+python3 - "$package" "$version" "$horizon" <<'PY'
 import sys, zipfile
+import tomllib
 with zipfile.ZipFile(sys.argv[1]) as archive:
+    if archive.testzip() is not None:
+        raise SystemExit("corrupt source archive")
     names = archive.namelist()
+    manifest = tomllib.loads(archive.read("horizon-mod.toml").decode())
+assert manifest["id"] == "locator_heads_horizon", "wrong mod ID"
+assert manifest["version"] == sys.argv[2], "wrong packaged version"
+assert manifest["api"] == "0.2", "wrong Horizon mod API pin"
+assert manifest["native"]["game"] == "26.4.1", "wrong packaged game pin"
+assert manifest["native"]["horizon"] == sys.argv[3], "wrong packaged Horizon pin"
+assert manifest["native"]["mixins"] == "4b21053b491513f3991272cca1898e39889de06c", "wrong packaged Mixins pin"
 for name in names:
     first = name.split('/', 1)[0]
     if first in {"verification", "packaging", ".git", "target", ".horizon"}:
         raise SystemExit(f"Development-only path found in the archive: {name}")
 PY
-    mkdir -p "$(dirname "$output")"
-    cp "$package" "$output"
-)
+
+if [[ -e "$output" || -L "$output" ]]; then
+    echo "Refusing to replace archive created during validation: $output" >&2
+    exit 1
+fi
+mkdir -p "$(dirname "$output")"
+cp "$package" "$output"
 
 stat -c '%n %s bytes' "$output"
 sha256sum "$output"
+echo 'Source package checks passed. Native launcher compilation remains pending.'
