@@ -1,7 +1,7 @@
 id = "locator_heads_horizon"
 name = "Locator Heads for Horizon"
-version = "0.1.0"
-description = "Client-side proof of concept for verified player heads on the locator bar."
+version = "0.2.0-alpha.1"
+description = "Client-side locator heads for verified players, sized by Horizon's waypoint distance stages."
 authors = ["Locator Heads for Horizon contributors"]
 license = "LGPL-3.0-only"
 ported_from = { id = "locator-heads", version = "2.4.2", license = "LGPL-3.0", url = "https://github.com/Haage001/locator-heads" }
