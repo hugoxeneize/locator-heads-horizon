@@ -88,7 +88,7 @@ fn locator_heads(
     let mut out = Vec::with_capacity(draws.len() * 2);
     for mut draw in draws {
         // The pinned primary sprite is 9x9. Arrows are 7x5 and pass through.
-        if let GuiDraw::Sprite { x, y, w: 9, h: 9, color, .. } = &mut draw {
+        if let GuiDraw::Sprite { sprite, x, y, w: 9, h: 9, color, .. } = &mut draw {
             let original = &entries[*color as usize];
             if let horizon_protocol::packets::play::WaypointId::Uuid(id) = original.id
                 && remote.tab_players.contains_key(&id)
@@ -98,14 +98,45 @@ fn locator_heads(
                 if resolved_skin == *key {
                     // Match tab_list::face's two blits, moving the owned resolver
                     // result into the face layer and cloning it once for the hat.
+                    // Reuse the sprite selected by ClientWaypoints::draw; its
+                    // style slot is the distance stage, so no distance is redone.
+                    let style = game.waypoint_styles.get(&original.style);
+                    let mut stage = None;
+                    let mut ambiguous = false;
+                    if style.sprites.len() == 4 {
+                        for (index, candidate) in style.sprites.iter().enumerate() {
+                            if candidate.as_str() == sprite.as_ref() {
+                                if stage.replace(index).is_some() {
+                                    ambiguous = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    let size = if ambiguous || style.sprites.len() != 4 {
+                        9
+                    } else {
+                        match stage {
+                            Some(0) => 9,
+                            Some(1) => 8,
+                            Some(2) => 6,
+                            Some(3) => 5,
+                            _ => 9,
+                        }
+                    };
+                    // GuiDraw positions are integer pixels. Odd sizes center
+                    // exactly; even sizes use the nearest half-pixel placement.
+                    let offset = (9 - size) / 2;
+                    let head_x = *x + offset;
+                    let head_y = *y + offset;
                     let hat_skin = resolved_skin.clone();
                     out.push(GuiDraw::Blit {
                         texture: std::borrow::Cow::Owned(resolved_skin),
                         blend: horizon_client::hud_layout::Blend::Textured,
-                        x: *x,
-                        y: *y,
-                        w: 9,
-                        h: 9,
+                        x: head_x,
+                        y: head_y,
+                        w: size,
+                        h: size,
                         uv: [8.0, 8.0],
                         src: [8, 8],
                         tex: [64, 64],
@@ -114,10 +145,10 @@ fn locator_heads(
                     out.push(GuiDraw::Blit {
                         texture: std::borrow::Cow::Owned(hat_skin),
                         blend: horizon_client::hud_layout::Blend::Textured,
-                        x: *x,
-                        y: *y,
-                        w: 9,
-                        h: 9,
+                        x: head_x,
+                        y: head_y,
+                        w: size,
+                        h: size,
                         uv: [40.0, 8.0],
                         src: [8, 8],
                         tex: [64, 64],

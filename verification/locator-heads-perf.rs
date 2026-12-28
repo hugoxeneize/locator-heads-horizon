@@ -3,6 +3,7 @@
 extern crate horizon_mod_host;
 
 use horizon_client_lib as horizon_client;
+use horizon_assets::resource_source::{Resource, ResourceSource};
 use horizon_client::{
     hud_layout::GuiDraw,
     locator_bar::{ClientWaypoints, View, WaypointStyles},
@@ -10,7 +11,7 @@ use horizon_client::{
 use horizon_protocol::packets::play::{TrackedWaypoint, WaypointId, WaypointTarget};
 use std::{
     cell::Cell,
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     hint::black_box,
     ops::ControlFlow,
     marker::PhantomData,
@@ -61,6 +62,7 @@ fn scene(total: usize, players: usize, ghost_skin: bool) -> Game<'static> {
         locator_camera: Some(([0.5, 2.5, 0.5], 0., 0., 70.)),
         player: Some(Player { position: Position { x: 0.5, y: 2.5, z: 0.5 } }),
         remote: Some(Remote::default()),
+        waypoint_styles: default_styles(),
         ..Game::default()
     };
     let first_player = total.saturating_sub(players);
@@ -82,7 +84,7 @@ fn scene(total: usize, players: usize, ghost_skin: bool) -> Game<'static> {
         game.waypoints.apply(&TrackedWaypoint {
             operation: 0,
             id: waypoint_id,
-            target: WaypointTarget::Block([0, 2, index as i32 + 8]),
+            target: WaypointTarget::Block([0, 2, [8, 150, 260, 400][index % 4]]),
             color: None,
             style: horizon_core::identifier::Identifier::parse("minecraft:default").unwrap(),
         });
@@ -93,6 +95,14 @@ fn scene(total: usize, players: usize, ghost_skin: bool) -> Game<'static> {
         remote.skins.insert(10_000, "skins/ghost".to_owned());
     }
     game
+}
+
+fn default_styles() -> WaypointStyles {
+    let files = BTreeMap::from([(
+        "assets/minecraft/waypoint_style/default.json".to_owned(),
+        Resource::bytes(br#"{"near_distance":128,"far_distance":332,"sprites":["minecraft:default_0","minecraft:default_1","minecraft:default_2","minecraft:default_3"]}"#.to_vec()),
+    )]);
+    WaypointStyles::load(&ResourceSource::indexed(files))
 }
 
 fn stock_draw(game: &Game) -> Vec<GuiDraw> {

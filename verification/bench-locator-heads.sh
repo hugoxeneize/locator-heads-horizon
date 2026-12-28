@@ -12,7 +12,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 deps="$sdk/deps"
 flags=(--edition=2024 -C opt-level=3 -C debuginfo=0 -L "dependency=$deps" -L "dependency=$sdk/host")
-for name in horizon_client_lib horizon_protocol horizon_client; do
+for name in horizon_client_lib horizon_protocol horizon_client horizon_assets; do
     files=("$deps/lib$name"-*.rmeta)
     [[ ${#files[@]} == 1 ]]
     flags+=(--extern "$name=${files[0]}")
