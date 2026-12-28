@@ -30,15 +30,16 @@ To roll back, close the game, remove only the `locator_heads_horizon-0.2.0-alpha
 
 ## Build and source-package checks
 
-With the pinned Rust toolchain and `cargo horizon-mod` available:
+The pinned `cargo-horizon-mod` source has no project-file exclusion setting. Its package reader ignores `.git`, `target` and `.horizon`, but errors when it finds an unexpected Rust or TOML file elsewhere in the project. The use scanner also sees computed includes from development harnesses. Do not build from the repository root.
+
+Use the allowlisted staging script instead. It copies only `horizon-mod.toml`, `Cargo.toml` (plus `Cargo.lock` or `build.rs` if present), `README.md`, `LICENSE`, `COPYING`, `src/`, and optional `assets/`, `data/`, and `icon.png` into a fresh temporary directory. Verification, benchmarks, reports and Git data stay in the repository and are not copied. The script runs the official build, package check and pinned-build fit check, inspects archive paths, then writes a separately named package without overwriting an existing one.
 
 ```sh
-cargo horizon-mod build
-cargo horizon-mod check target/horizon-mod/locator_heads_horizon.hmod
-cargo horizon-mod fits target/horizon-mod/locator_heads_horizon.hmod --build 050b30414bdb49c022cc73e0bcdee6af25f6ea6a
+packaging/build-alpha.sh --stage-check
+packaging/build-alpha.sh
 ```
 
-The launcher native-mixin compilation is a separate step. For this checkout, `./verification/check.sh` runs offline hook-registration and rendering regression checks against the cached pinned SDK; it is not a full launcher install test.
+The package is `target/horizon-mod/locator_heads_horizon-0.2.0-alpha.1.hmod`. Record its size and SHA-256 from the script output. This is a source-package build and validation only. Horizon Launcher still has to compile the native mixin for an instance before use. For this checkout, `../verification/check.sh` runs the offline hook-registration and rendering regression checks; it is not a full launcher native-mixin build.
 
 ## Attribution
 
