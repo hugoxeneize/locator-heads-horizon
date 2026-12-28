@@ -11,7 +11,10 @@ fn locator_heads(
         return ::core::ops::ControlFlow::Continue(());
     };
     let entries = game.waypoints.entries();
-    if remote.skins.is_empty() || !entries.iter().any(|w| {
+    if remote.skins.is_empty() {
+        return ::core::ops::ControlFlow::Continue(());
+    }
+    if !entries.iter().any(|w| {
         matches!(w.id, horizon_protocol::packets::play::WaypointId::Uuid(id)
             if remote.skins.contains_key(&id) && remote.tab_players.contains_key(&id))
     }) {
@@ -90,11 +93,38 @@ fn locator_heads(
             if let horizon_protocol::packets::play::WaypointId::Uuid(id) = original.id
                 && remote.tab_players.contains_key(&id)
                 && let Some(key) = remote.skins.get(&id)
-                && game.player_face_skin(id) == *key
             {
-                // The normal locator painter accepts Blit but skips PlayerFace.
-                horizon_client::tab_list::face(&mut out, key, *x, *y, 9, true, false, u32::MAX);
-                continue;
+                let resolved_skin = game.player_face_skin(id);
+                if resolved_skin == *key {
+                    // Match tab_list::face's two blits, moving the owned resolver
+                    // result into the face layer and cloning it once for the hat.
+                    let hat_skin = resolved_skin.clone();
+                    out.push(GuiDraw::Blit {
+                        texture: std::borrow::Cow::Owned(resolved_skin),
+                        blend: horizon_client::hud_layout::Blend::Textured,
+                        x: *x,
+                        y: *y,
+                        w: 9,
+                        h: 9,
+                        uv: [8.0, 8.0],
+                        src: [8, 8],
+                        tex: [64, 64],
+                        color: u32::MAX,
+                    });
+                    out.push(GuiDraw::Blit {
+                        texture: std::borrow::Cow::Owned(hat_skin),
+                        blend: horizon_client::hud_layout::Blend::Textured,
+                        x: *x,
+                        y: *y,
+                        w: 9,
+                        h: 9,
+                        uv: [40.0, 8.0],
+                        src: [8, 8],
+                        tex: [64, 64],
+                        color: u32::MAX,
+                    });
+                    continue;
+                }
             }
             // Restore exactly ClientWaypoints::draw's explicit or hash tint.
             *color = original.color.map_or_else(
