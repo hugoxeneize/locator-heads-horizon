@@ -13,6 +13,8 @@
 
 This package targets **Minecraft 26.4.1 / Horizon `050b30414bdb49c022cc73e0bcdee6af25f6ea6a`** only. The pinned Mixins tool is `4b21053b491513f3991272cca1898e39889de06c`; the native manifest uses SDK content API 0.2. Use a matching Horizon build. This alpha has no configuration UI, names, borders, distance smoothing or other locator/HUD changes.
 
+The installed v0.2.0-alpha.1 package was manually smoke-tested in My Horizon 2 on the December 28 Nightly, Horizon commit `a397caeaceaf33013856fcc42e439022effa5edb`. Distant player heads visibly became smaller. The launcher records that native build as a trial because this package remains pinned to `050b304`; this observation does not establish official compatibility with `a397cae`. Full in-game validation of all four distance stages and their boundaries remains pending.
+
 The head replacement requires a UUID waypoint that Horizon recognizes as a player and whose verified skin is resolved and resident. If the style stage is absent or ambiguous, size falls back to 9×9. Horizon stores blit positions as integer pixels, so 8×8 and 6×6 centers can differ from the 9×9 center by at most 0.5 pixel per axis.
 
 The `.hmod` is a **native source package**, not a compiled game patch. Horizon's launcher compiles native mods for the selected instance. The source package can be built and checked with `cargo horizon-mod`; those checks do not prove that the launcher-generated native mixin compiles. The full-tree Mixins discovery path issue and its validated workaround are recorded in `../MIXINS_PATH_INVESTIGATION.md`.
@@ -45,4 +47,6 @@ The package is `target/horizon-mod/locator_heads_horizon-0.2.0-alpha.1.hmod`. Re
 
 ## Attribution
 
-Original mod: Locator Heads v2.4.2, © Haage, LGPL-3.0. Original concept: MCRcortex. Horizon SDK-adapted portions remain under LGPL-3.0-or-later. No Minecraft skin textures are bundled.
+Port author: hugoxeneize. Original mod: Locator Heads v2.4.2, © Haage, LGPL-3.0. Original concept: MCRcortex. Horizon SDK-adapted portions remain under LGPL-3.0-or-later. No Minecraft skin textures are bundled.
+
+AI-assisted development acknowledgment: ChatGPT (Ada) and Codex assisted with engineering research, code review, verification tooling and documentation. Project authorship and release decisions remain with the human maintainer.
