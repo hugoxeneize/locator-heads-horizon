@@ -1,0 +1,6 @@
+/target/
+/.horizon/
+/.env
+/.env.*
+/skin*.txt
+/*.log
