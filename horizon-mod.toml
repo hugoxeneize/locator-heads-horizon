@@ -1,6 +1,6 @@
 id = "locator_heads_horizon"
 name = "Locator Heads for Horizon"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 description = "Client-side locator heads for verified players, sized by Horizon's waypoint distance stages."
 authors = ["hugoxeneize"]
 license = "LGPL-3.0-only"
@@ -21,7 +21,7 @@ internals = [
 
 [native]
 game = "26.4.1"
-horizon = "050b30414bdb49c022cc73e0bcdee6af25f6ea6a"
+horizon = "b7fad5b4222906033b3a3621924169e9256b1eee"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 [[native.mixin]]
