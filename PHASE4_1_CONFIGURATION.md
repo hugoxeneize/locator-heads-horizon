@@ -1,5 +1,7 @@
 # Phase 4.1: configuration infrastructure feasibility
 
+> Historical report for the old 050b304 pin. Alpha.3 on Dec 31 b7fad5b implements the now-documented helper-to-mod-crate bridge; see README and the alpha.3 validation report. Live launcher verification remains pending.
+
 ## Finding
 
 Horizon 050b304 has a complete user-facing settings API for native mods, but the pinned API has no supported way to make those settings available to this mod's native mixin helper. The settings callbacks and the rendering replacement are compiled into separate Rust crates/libraries. No implementation was committed; the Phase 3.2 renderer is unchanged.

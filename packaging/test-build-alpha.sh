@@ -25,7 +25,7 @@ out.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:
     for name in ["horizon-mod.toml", "Cargo.toml", "README.md", "LICENSE", "COPYING"]:
         if name == "horizon-mod.toml" and __import__("os").environ.get("MOCK_BAD_MANIFEST") == "1":
-            text = (root / name).read_text().replace('version = "0.2.0-alpha.2"', 'version = "0.2.0-alpha.bad"', 1)
+            text = (root / name).read_text().replace('version = "0.2.0-alpha.3"', 'version = "0.2.0-alpha.bad"', 1)
             archive.writestr(name, text)
         else:
             archive.write(root / name, name)
@@ -67,7 +67,7 @@ run_expect_success() {
     local dir log out
     dir=$(fixture "$name")
     log="$tmp/$name.log"
-    out="$dir/target/horizon-mod/locator_heads_horizon-0.2.0-alpha.2.hmod"
+    out="$dir/target/horizon-mod/locator_heads_horizon-0.2.0-alpha.3.hmod"
     if PATH="$tmp/fake-bin:$PATH" MOCK_BUILD_MODE="$mode" MOCK_CHECK_STATUS="$check_status" MOCK_FITS_STATUS="$fits_status" \
         "$dir/packaging/build-alpha.sh" >"$log" 2>&1; then
         [[ -f "$out" ]] || { echo "$name: success without output archive" >&2; return 1; }
@@ -83,7 +83,7 @@ run_expect_failure() {
     local dir log out
     dir=$(fixture "$name")
     log="$tmp/$name.log"
-    out="$dir/target/horizon-mod/locator_heads_horizon-0.2.0-alpha.2.hmod"
+    out="$dir/target/horizon-mod/locator_heads_horizon-0.2.0-alpha.3.hmod"
     if PATH="$tmp/fake-bin:$PATH" MOCK_BUILD_MODE="$mode" MOCK_CHECK_STATUS="$check_status" MOCK_FITS_STATUS="$fits_status" MOCK_BAD_MANIFEST="$bad_manifest" \
         "$dir/packaging/build-alpha.sh" >"$log" 2>&1; then
         echo "$name: unexpected success" >&2

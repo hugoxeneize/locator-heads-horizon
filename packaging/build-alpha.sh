@@ -4,7 +4,7 @@
 set -euo pipefail
 
 project=$(cd "$(dirname "$0")/.." && pwd -P)
-version=0.2.0-alpha.2
+version=0.2.0-alpha.3
 horizon=b7fad5b4222906033b3a3621924169e9256b1eee
 manifest="$project/horizon-mod.toml"
 output="$project/target/horizon-mod/locator_heads_horizon-$version.hmod"

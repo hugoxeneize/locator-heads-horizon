@@ -34,5 +34,10 @@ for name in horizon_client_lib horizon_protocol horizon_client horizon_assets; d
 done
 flags+=(--extern horizon_mod_host="$sdk/deps/libhorizon_mod_host.so" --extern horizon_core="$sdk/deps/libhorizon_core.so")
 export LD_LIBRARY_PATH="$sdk/deps:$(rustc --print target-libdir)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+mod_flags=(--edition=2024 -L "dependency=$sdk/deps" -L "dependency=$sdk/host" --extern mod_api="$sdk/deps/libmod_api.so")
+rustc "${mod_flags[@]}" --cfg test --crate-type=rlib --crate-name mod_locator_heads_horizon src/lib.rs -o "$tmp/libmod_locator_heads_horizon.rlib"
+rustc "${mod_flags[@]}" --test src/render_settings.rs -o "$tmp/settings-tests"
+"$tmp/settings-tests" --test-threads=1
+flags+=(-L "dependency=$tmp" --extern mod_locator_heads_horizon="$tmp/libmod_locator_heads_horizon.rlib")
 VANILLA_SOURCE=$tmp/vanilla.rs rustc "${flags[@]}" --test verification/compare-distance.rs -o "$tmp/tests"
 "$tmp/tests" --test-threads=1

@@ -7,6 +7,28 @@ fn locator_heads(
     gui_width: i32,
     gui_height: i32,
 ) -> ::core::ops::ControlFlow<Vec<GuiDraw>> {
+    fn locator_waypoint_color(original: &TrackedWaypoint) -> u32 {
+        original.color.map_or_else(
+            || {
+                let hash = match &original.id {
+                    horizon_protocol::packets::play::WaypointId::Uuid(id) => {
+                        let hilo = (id >> 64) as u64 ^ *id as u64;
+                        (hilo >> 32) as u32 ^ hilo as u32
+                    }
+                    horizon_protocol::packets::play::WaypointId::Name(name) => name
+                        .encode_utf16()
+                        .fold(0u32, |h, c| h.wrapping_mul(31).wrapping_add(u32::from(c))),
+                };
+                horizon_client::locator_bar::set_brightness(0xff00_0000 | hash, 0.9)
+            },
+            |c| c as u32,
+        )
+    }
+
+    let options = mod_locator_heads_horizon::render_settings();
+    if !options.enabled || !options.render_player_heads {
+        return ::core::ops::ControlFlow::Continue(());
+    }
     let Some(remote) = &game.remote else {
         return ::core::ops::ControlFlow::Continue(());
     };
@@ -22,8 +44,7 @@ fn locator_heads(
     }
 
     // Same View as Game::locator_bar_draws. Break below skips the original body.
-    let (Some((camera_pos, yaw, pitch, fov)), Some(p)) = (game.locator_camera, &game.player)
-    else {
+    let (Some((camera_pos, yaw, pitch, fov)), Some(p)) = (game.locator_camera, &game.player) else {
         return ::core::ops::ControlFlow::Continue(());
     };
     let alpha = game.clock.camera_fraction();
@@ -75,8 +96,9 @@ fn locator_heads(
             operation: w.operation,
             id: match w.id {
                 horizon_protocol::packets::play::WaypointId::Uuid(_) => w.id.clone(),
-                horizon_protocol::packets::play::WaypointId::Name(_) =>
-                    horizon_protocol::packets::play::WaypointId::Name(String::new()),
+                horizon_protocol::packets::play::WaypointId::Name(_) => {
+                    horizon_protocol::packets::play::WaypointId::Name(String::new())
+                }
             },
             style: w.style.clone(),
             target: w.target.clone(),
@@ -85,13 +107,29 @@ fn locator_heads(
     }
     let draws = tagged.draw(&view);
     drop(tagged);
-    let mut out = Vec::with_capacity(draws.len() * 2);
+    let per_head =
+        2 + if options.border != mod_locator_heads_horizon::Border::None {
+            4
+        } else {
+            0
+        } + usize::from(options.names);
+    let mut out = Vec::with_capacity(draws.len() * per_head);
+    let mut labels = Vec::new();
     for mut draw in draws {
         // The pinned primary sprite is 9x9. Arrows are 7x5 and pass through.
-        if let GuiDraw::Sprite { sprite, x, y, w: 9, h: 9, color, .. } = &mut draw {
+        if let GuiDraw::Sprite {
+            sprite,
+            x,
+            y,
+            w: 9,
+            h: 9,
+            color,
+            ..
+        } = &mut draw
+        {
             let original = &entries[*color as usize];
             if let horizon_protocol::packets::play::WaypointId::Uuid(id) = original.id
-                && remote.tab_players.contains_key(&id)
+                && let Some(player) = remote.tab_players.get(&id)
                 && let Some(key) = remote.skins.get(&id)
             {
                 let resolved_skin = game.player_face_skin(id);
@@ -113,7 +151,7 @@ fn locator_heads(
                             }
                         }
                     }
-                    let size = if ambiguous || style.sprites.len() != 4 {
+                    let stage_size = if ambiguous || style.sprites.len() != 4 {
                         9
                     } else {
                         match stage {
@@ -126,9 +164,43 @@ fn locator_heads(
                     };
                     // GuiDraw positions are integer pixels. Odd sizes center
                     // exactly; even sizes use the nearest half-pixel placement.
+                    let size = if options.distance_scaling {
+                        ((options.head_size * stage_size + 4) / 9).max(1)
+                    } else {
+                        options.head_size
+                    };
                     let offset = (9 - size) / 2;
                     let head_x = *x + offset;
                     let head_y = *y + offset;
+                    // Four nonoverlapping one-pixel strips preserve transparent face pixels.
+                    // The tagged color is an index, never the original waypoint color.
+                    let border = match options.border {
+                        mod_locator_heads_horizon::Border::None => None,
+                        mod_locator_heads_horizon::Border::White => Some(u32::MAX),
+                        mod_locator_heads_horizon::Border::Waypoint => {
+                            Some(locator_waypoint_color(original))
+                        }
+                    };
+                    if let Some(color) = border {
+                        let l = head_x - 1;
+                        let r = head_x + size + 1;
+                        let top = head_y - 1;
+                        let bottom = head_y + size + 1;
+                        for (x0, y0, x1, y1) in [
+                            (l, top, r, top + 1),
+                            (l, bottom - 1, r, bottom),
+                            (l, top + 1, l + 1, bottom - 1),
+                            (r - 1, top + 1, r, bottom - 1),
+                        ] {
+                            out.push(GuiDraw::Fill {
+                                x0,
+                                y0,
+                                x1,
+                                y1,
+                                color,
+                            });
+                        }
+                    }
                     let hat_skin = resolved_skin.clone();
                     out.push(GuiDraw::Blit {
                         texture: std::borrow::Cow::Owned(resolved_skin),
@@ -154,27 +226,56 @@ fn locator_heads(
                         tex: [64, 64],
                         color: u32::MAX,
                     });
+                    if options.names {
+                        // Use the existing tab profile's name, never an untrusted
+                        // formatted tab-list display component or a named-target identifier.
+                        let name = &player.name;
+                        if !name.is_empty()
+                            && name.len() <= 16
+                            && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                        {
+                            let text = horizon_client::text::Text::literal(name.clone());
+                            let width = game.gui.atlas.font.width_text(&text).ceil() as i32;
+                            // Clear upward arrows and the tallest possible configured head
+                            // on the shared locator row, not just this distant head.
+                            let top = (*y + (9 - options.head_size) / 2
+                                - i32::from(border.is_some())
+                                - 10)
+                                .min(*y - 16);
+                            if width > 0 && width < gui_width && top >= 0 {
+                                let x =
+                                    (head_x + (size - width) / 2).clamp(0, gui_width - width - 1);
+                                labels.push((
+                                    x,
+                                    x + width + 1,
+                                    GuiDraw::Text {
+                                        text,
+                                        x,
+                                        y: top,
+                                        color: u32::MAX,
+                                        shadow: true,
+                                    },
+                                ));
+                            }
+                        }
+                    }
                     continue;
                 }
             }
             // Restore exactly ClientWaypoints::draw's explicit or hash tint.
-            *color = original.color.map_or_else(
-                || {
-                    let hash = match &original.id {
-                        horizon_protocol::packets::play::WaypointId::Uuid(id) => {
-                            let hilo = (id >> 64) as u64 ^ *id as u64;
-                            (hilo >> 32) as u32 ^ hilo as u32
-                        }
-                        horizon_protocol::packets::play::WaypointId::Name(name) => name
-                            .encode_utf16()
-                            .fold(0u32, |h, c| h.wrapping_mul(31).wrapping_add(u32::from(c))),
-                    };
-                    horizon_client::locator_bar::set_brightness(0xff00_0000 | hash, 0.9)
-                },
-                |c| c as u32,
-            );
+            *color = locator_waypoint_color(original);
         }
         out.push(draw);
+    }
+    // Vanilla draws far-to-near. Give nearer labels first claim to the row;
+    // skip collisions rather than place unreadable labels over one another.
+    // Number of accepted spans is bounded by the screen width and name width.
+    let mut accepted = Vec::<(i32, i32)>::new();
+    for (left, right, label) in labels.into_iter().rev() {
+        if !accepted.iter().any(|&(l, r)| left < r && l < right) {
+            accepted.push((left, right));
+            out.push(label);
+        }
     }
     ::core::ops::ControlFlow::Break(out)
 }

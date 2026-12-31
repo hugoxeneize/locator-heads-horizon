@@ -1,6 +1,6 @@
 id = "locator_heads_horizon"
 name = "Locator Heads for Horizon"
-version = "0.2.0-alpha.2"
+version = "0.2.0-alpha.3"
 description = "Client-side locator heads for verified players, sized by Horizon's waypoint distance stages."
 authors = ["hugoxeneize"]
 license = "LGPL-3.0-only"
@@ -17,6 +17,9 @@ internals = [
   { path = "horizon_client::game::remote::Game<'_>::player_face_skin", hash = "a91f886d2e0ea344", kind = "method" },
   { path = "horizon_client::game::locator_bar::Game<'_>::waypoint_entity", hash = "0994b714d0c30138", kind = "method" },
   { path = "horizon_client::game::locator_bar::Game<'_>::locator_camera_identity", hash = "6e260bc561624e9b", kind = "method" },
+  { path = "horizon_client::game::Game<'_>::gui", hash = "1e8045eb174e45e4", kind = "field" },
+  { path = "horizon_client::game::resource_tables::UiResources::atlas", hash = "5fcfdae51b25f839", kind = "field" },
+  { path = "horizon_client_render::font::Font::width_text", hash = "8432ab5194d482fa", kind = "method" },
 ]
 
 [native]

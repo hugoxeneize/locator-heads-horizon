@@ -9,8 +9,19 @@ use horizon_protocol::packets::play::{TrackedWaypoint, WaypointId, WaypointTarge
 use std::{cell::RefCell, collections::{BTreeMap, HashMap}, ops::ControlFlow};
 
 #[derive(Default)]
+struct Profile { name: String }
+#[derive(Default)]
+struct Gui { atlas: Atlas }
+#[derive(Default)]
+struct Atlas { font: Font }
+#[derive(Default)]
+struct Font;
+impl Font {
+    fn width_text(&self, t: &horizon_client::text::Text) -> f32 { t.plain().len() as f32 * 6. }
+}
+#[derive(Default)]
 struct Remote {
-    tab_players: HashMap<u128, ()>,
+    tab_players: HashMap<u128, Profile>,
     skins: HashMap<u128, String>,
 }
 #[derive(Default)]
@@ -22,6 +33,7 @@ struct Position { x: f64, y: f64, z: f64 }
 struct Player { position: Position }
 #[derive(Default)]
 struct Game<'a> {
+    gui: Gui,
     remote: Option<Remote>,
     player: Option<Player>,
     clock: Clock,
@@ -50,7 +62,7 @@ fn scene() -> Game<'static> {
         player: Some(Player::default()),
         waypoint_styles: waypoint_styles(false),
         remote: Some(Remote {
-            tab_players: [1, 2, 3, 4, 5, 99].map(|id| (id, ())).into(),
+            tab_players: [1, 2, 3, 4, 5, 99].map(|id| (id, Profile { name: format!("Player{id}") })).into(),
             skins: [1, 2, 3, 4, 6, 99].map(|id| (id, format!("skins/{id}"))).into(),
         }),
         residents: [(1, "skins/1"), (2, "skins/2"), (4, "skins/4")].into(),
@@ -253,3 +265,96 @@ fn missing_style_falls_back_and_nonplayer_and_pitch_draws_stay_vanilla() {
     assert_eq!(draws[2], stock[1]);
 }
 
+
+fn with_snapshot<T>(options: mod_locator_heads_horizon::RenderOptions, f: impl FnOnce() -> T) -> T {
+    use mod_locator_heads_horizon::{render_settings, test_set_render_settings, RenderOptions};
+    struct Restore(RenderOptions);
+    impl Drop for Restore { fn drop(&mut self) { test_set_render_settings(self.0); } }
+    let _restore = Restore(render_settings());
+    test_set_render_settings(options);
+    f()
+}
+
+fn with_options(g: &Game, options: mod_locator_heads_horizon::RenderOptions) -> Vec<GuiDraw> {
+    with_snapshot(options, || run(g))
+}
+
+#[test]
+fn switches_return_vanilla_before_resolving_skin() {
+    use mod_locator_heads_horizon::RenderOptions;
+    let g = player_waypoint_at(30, "minecraft:default");
+    for opts in [
+        RenderOptions { enabled: false, ..RenderOptions::DEFAULT },
+        RenderOptions { render_player_heads: false, ..RenderOptions::DEFAULT },
+    ] {
+        assert!(matches!(with_snapshot(opts, || locator_heads(&g, 427, 240)), ControlFlow::Continue(())));
+    }
+    assert!(g.requests.borrow().is_empty());
+}
+
+#[test]
+fn configured_size_and_scaling() {
+    use mod_locator_heads_horizon::RenderOptions;
+    let g = player_waypoint_at(500, "minecraft:default");
+    assert_eq!(only_head_size(&with_options(&g, RenderOptions {
+        head_size: 18, ..RenderOptions::DEFAULT
+    })).2, 10);
+    assert_eq!(only_head_size(&with_options(&g, RenderOptions {
+        head_size: 18, distance_scaling: false, ..RenderOptions::DEFAULT
+    })).2, 18);
+}
+
+#[test]
+fn border_preserves_explicit_alpha_and_does_not_cover_head() {
+    use mod_locator_heads_horizon::{RenderOptions, Border};
+    let mut g = scene();
+    let tint = 0x8040_a0ffu32;
+    track(&mut g, WaypointId::Uuid(1), WaypointTarget::Block([0, 1, 20]), Some(tint as i32));
+    let vanilla = run(&g);
+    let (x,y,w,h) = only_head_size(&vanilla);
+    let out = with_options(&g, RenderOptions { border: Border::Waypoint, ..RenderOptions::DEFAULT });
+    assert_eq!(&out[4..], &vanilla[..]);
+    assert_eq!(&out[..4], &[
+        GuiDraw::Fill{x0:x-1,y0:y-1,x1:x+w+1,y1:y,color:tint},
+        GuiDraw::Fill{x0:x-1,y0:y+h,x1:x+w+1,y1:y+h+1,color:tint},
+        GuiDraw::Fill{x0:x-1,y0:y,x1:x,y1:y+h,color:tint},
+        GuiDraw::Fill{x0:x+w,y0:y,x1:x+w+1,y1:y+h,color:tint},
+    ]);
+    let white = with_options(&g, RenderOptions { border: Border::White, ..RenderOptions::DEFAULT });
+    assert!(matches!(&white[0], GuiDraw::Fill { color, .. } if *color == u32::MAX));
+}
+
+#[test]
+fn names_only_for_eligible_visible_profile_and_centered() {
+    use mod_locator_heads_horizon::RenderOptions;
+    let opts = RenderOptions { names: true, ..RenderOptions::DEFAULT };
+    let mut g = player_waypoint_at(40, "minecraft:default");
+    let stock = run(&g);
+    let (x,y,w,_) = only_head_size(&stock);
+    let draws = with_options(&g, opts);
+    assert_eq!(&draws[..2], &stock[..]);
+    let GuiDraw::Text{text,x:tx,y:ty,shadow,..} = &draws[2] else { panic!("expected label"); };
+    assert_eq!(text.plain(), "Player1");
+    assert_eq!(*tx, x + (w-42)/2);
+    assert!(*ty <= y-10 && *shadow);
+    // When the resolved skin is missing, retain the exact vanilla draw.
+    g.residents.clear();
+    assert_eq!(with_options(&g,opts), g.locator_bar_draws(427,240));
+    // A server-supplied formatting or multiline profile string is not a normal username.
+    g.residents.insert(1,"skins/1");
+    g.remote.as_mut().unwrap().tab_players.get_mut(&1).unwrap().name="bad\nlabel".into();
+    assert_eq!(with_options(&g, opts), stock);
+}
+
+#[test]
+fn name_collisions_favor_nearby_marker_without_reordering_dots() {
+    use mod_locator_heads_horizon::RenderOptions;
+    let mut g = scene();
+    track(&mut g, WaypointId::Uuid(1), WaypointTarget::Block([0, 1, 40]), None);
+    track(&mut g, WaypointId::Uuid(2), WaypointTarget::Block([0, 1, 20]), None);
+    let stock = run(&g);
+    let out = with_options(&g, RenderOptions { names:true, ..RenderOptions::DEFAULT });
+    assert_eq!(&out[..stock.len()], &stock[..]);
+    let [GuiDraw::Text{text,..}] = &out[stock.len()..] else { panic!("one label should fit"); };
+    assert_eq!(text.plain(), "Player2");
+}

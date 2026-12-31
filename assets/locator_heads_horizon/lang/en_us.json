@@ -1,0 +1,17 @@
+{
+  "locator_heads_horizon.enabled": "Enabled",
+  "locator_heads_horizon.enabled.tooltip": "Disable Locator Heads and restore vanilla waypoint dots.",
+  "locator_heads_horizon.render_player_heads": "Player heads",
+  "locator_heads_horizon.render_player_heads.tooltip": "Replace eligible player markers with the verified skin face and hat.",
+  "locator_heads_horizon.head_size": "Head size",
+  "locator_heads_horizon.head_size.tooltip": "Near head width in GUI pixels. Large values can overlap the rest of the HUD.",
+  "locator_heads_horizon.distance_scaling": "Distance scaling",
+  "locator_heads_horizon.distance_scaling.tooltip": "Use the vanilla marker distance stages to shrink distant heads.",
+  "locator_heads_horizon.border": "Head outline",
+  "locator_heads_horizon.border.tooltip": "Draw a one-pixel outline in white or the original waypoint color.",
+  "locator_heads_horizon.border.none": "None",
+  "locator_heads_horizon.border.white": "White",
+  "locator_heads_horizon.border.waypoint": "Waypoint / team color",
+  "locator_heads_horizon.names": "Player names",
+  "locator_heads_horizon.names.tooltip": "Show a visible player’s profile name above their head where it fits."
+}

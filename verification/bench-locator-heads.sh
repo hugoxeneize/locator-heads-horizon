@@ -18,6 +18,8 @@ for name in horizon_client_lib horizon_protocol horizon_client horizon_assets; d
     flags+=(--extern "$name=${files[0]}")
 done
 flags+=(--extern horizon_mod_host="$deps/libhorizon_mod_host.so" --extern horizon_core="$deps/libhorizon_core.so")
+rustc --edition=2024 --crate-type=rlib --crate-name mod_locator_heads_horizon -C opt-level=3 -L "dependency=$deps" -L "dependency=$sdk/host" --extern mod_api="$deps/libmod_api.so" src/lib.rs -o "$tmp/libmod_locator_heads_horizon.rlib"
+flags+=(-L "dependency=$tmp" --extern mod_locator_heads_horizon="$tmp/libmod_locator_heads_horizon.rlib")
 rustc "${flags[@]}" --crate-name locator_heads_perf verification/locator-heads-perf.rs -o "$tmp/perf-time"
 iterations=${BENCH_ITERATIONS:-10000}
 echo "Synthetic timing: $iterations iterations/case"

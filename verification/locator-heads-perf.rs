@@ -19,8 +19,19 @@ use std::{
 };
 
 #[derive(Default)]
+struct Profile { name: String }
+#[derive(Default)]
+struct Gui { atlas: Atlas }
+#[derive(Default)]
+struct Atlas { font: Font }
+#[derive(Default)]
+struct Font;
+impl Font {
+    fn width_text(&self, t: &horizon_client::text::Text) -> f32 { t.plain().len() as f32 * 6. }
+}
+#[derive(Default)]
 struct Remote {
-    tab_players: HashMap<u128, ()>,
+    tab_players: HashMap<u128, Profile>,
     skins: HashMap<u128, String>,
 }
 #[derive(Default)]
@@ -34,6 +45,7 @@ struct Position { x: f64, y: f64, z: f64 }
 struct Player { position: Position }
 #[derive(Default)]
 struct Game<'a> {
+    gui: Gui,
     remote: Option<Remote>,
     player: Option<Player>,
     clock: Clock,
@@ -72,7 +84,7 @@ fn scene(total: usize, players: usize, ghost_skin: bool) -> Game<'static> {
         let waypoint_id = if is_player {
             let skin = format!("skins/{id:032x}");
             let remote = game.remote.as_mut().unwrap();
-            remote.tab_players.insert(id, ());
+            remote.tab_players.insert(id, Profile::default());
             remote.skins.insert(id, skin.clone());
             game.residents.insert(id, skin);
             WaypointId::Uuid(id)
@@ -91,7 +103,7 @@ fn scene(total: usize, players: usize, ghost_skin: bool) -> Game<'static> {
     }
     if ghost_skin {
         let remote = game.remote.as_mut().unwrap();
-        remote.tab_players.insert(10_000, ());
+        remote.tab_players.insert(10_000, Profile::default());
         remote.skins.insert(10_000, "skins/ghost".to_owned());
     }
     game
