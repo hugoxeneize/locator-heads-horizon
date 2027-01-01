@@ -43,8 +43,14 @@ impl Clock {
 struct Position { x: f64, y: f64, z: f64 }
 #[derive(Default)]
 struct Player { position: Position }
+mod game {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub enum Screen { #[default] Playing, Menu }
+}
 #[derive(Default)]
 struct Game<'a> {
+    screen: game::Screen,
+    keys: horizon_client::held::HeldKeys,
     gui: Gui,
     remote: Option<Remote>,
     player: Option<Player>,

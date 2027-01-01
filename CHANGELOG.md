@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0-alpha.4 (development candidate)
+
+- Fix startup settings snapshot: read persisted values via the Setup/Config/Reloading-safe raw SDK setting operation, using the same registered SettingSpecs; refresh at world load and after changes.
+- Make the configured near head size respond across all 30 slider values, retaining the stage ratios. Finite in-range fractional stored values round to the nearest pixel.
+- Only draw player names while the actual player-list control is held and the game is playing. Names default to enabled for this held-key mode; explicitly saved Off still wins.
+- Alpha.3 live launch, colored borders and names confirmed by maintainer; alpha.4 restart and game UI proof remain pending.
+
 ## 0.2.0-alpha.3 (development candidate)
 
 - Added six official client settings using startup and setting-change hooks with one atomic rendering snapshot.

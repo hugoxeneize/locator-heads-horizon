@@ -31,8 +31,14 @@ impl Clock { fn camera_fraction(&self) -> f64 { 0.5 } }
 struct Position { x: f64, y: f64, z: f64 }
 #[derive(Default)]
 struct Player { position: Position }
+mod game {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub enum Screen { #[default] Playing, Menu }
+}
 #[derive(Default)]
 struct Game<'a> {
+    screen: game::Screen,
+    keys: horizon_client::held::HeldKeys,
     gui: Gui,
     remote: Option<Remote>,
     player: Option<Player>,
@@ -331,6 +337,7 @@ fn names_only_for_eligible_visible_profile_and_centered() {
     let mut g = player_waypoint_at(40, "minecraft:default");
     let stock = run(&g);
     let (x,y,w,_) = only_head_size(&stock);
+    g.keys.press(horizon_client::actions::Action::Playerlist.key().unwrap(), horizon_client::held::Source::Keyboard);
     let draws = with_options(&g, opts);
     assert_eq!(&draws[..2], &stock[..]);
     let GuiDraw::Text{text,x:tx,y:ty,shadow,..} = &draws[2] else { panic!("expected label"); };
@@ -353,8 +360,42 @@ fn name_collisions_favor_nearby_marker_without_reordering_dots() {
     track(&mut g, WaypointId::Uuid(1), WaypointTarget::Block([0, 1, 40]), None);
     track(&mut g, WaypointId::Uuid(2), WaypointTarget::Block([0, 1, 20]), None);
     let stock = run(&g);
+    g.keys.press(horizon_client::actions::Action::Playerlist.key().unwrap(), horizon_client::held::Source::Keyboard);
     let out = with_options(&g, RenderOptions { names:true, ..RenderOptions::DEFAULT });
     assert_eq!(&out[..stock.len()], &stock[..]);
     let [GuiDraw::Text{text,..}] = &out[stock.len()..] else { panic!("one label should fit"); };
     assert_eq!(text.plain(), "Player2");
+}
+
+#[test]
+fn every_integer_slider_value_changes_near_size_and_scales_distant_head() {
+    use mod_locator_heads_horizon::RenderOptions;
+    let near = player_waypoint_at(20, "minecraft:default");
+    let far = player_waypoint_at(500, "minecraft:default");
+    for size in 3..=32 {
+        let opts = RenderOptions { head_size: size, ..RenderOptions::DEFAULT };
+        assert_eq!(only_head_size(&with_options(&near, opts)).2, size, "near slider {size}");
+        assert_eq!(only_head_size(&with_options(&far, opts)).2, (size*5+4)/9, "far slider {size}");
+        assert_eq!(only_head_size(&with_options(&far, RenderOptions {
+            distance_scaling: false, ..opts
+        })).2, size, "far fixed size {size}");
+    }
+}
+
+#[test]
+fn names_match_held_playerlist_key_and_current_playing_screen() {
+    use mod_locator_heads_horizon::RenderOptions;
+    let mut g = player_waypoint_at(20, "minecraft:default");
+    let opts = RenderOptions::DEFAULT;
+    let heads = with_options(&g,opts);
+    assert!(opts.names, "new defaults enable Tab-only names");
+    assert_eq!(heads.len(),2);
+    g.keys.press(horizon_client::actions::Action::Playerlist.key().unwrap(), horizon_client::held::Source::Keyboard);
+    assert!(matches!(with_options(&g,opts).last(),Some(GuiDraw::Text{..})));
+    assert_eq!(with_options(&g,RenderOptions{names:false,..opts}),heads);
+    g.screen = game::Screen::Menu;
+    assert_eq!(with_options(&g,opts),heads);
+    g.screen = game::Screen::Playing;
+    g.keys.release(&horizon_client::actions::Action::Playerlist.key().unwrap(), horizon_client::held::Source::Keyboard);
+    assert_eq!(with_options(&g,opts),heads);
 }

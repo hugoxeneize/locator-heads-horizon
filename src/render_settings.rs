@@ -25,7 +25,7 @@ impl RenderOptions {
         head_size: 9,
         distance_scaling: true,
         border: Border::None,
-        names: false,
+        names: true,
     };
 
     pub fn from_values(
@@ -40,9 +40,7 @@ impl RenderOptions {
             enabled: enabled.unwrap_or(true),
             render_player_heads: heads.unwrap_or(true),
             head_size: match size {
-                Some(n) if n.is_finite() && n.fract() == 0.0 && (3.0..=32.0).contains(&n) => {
-                    n as i32
-                }
+                Some(n) if n.is_finite() && (3.0..=32.0).contains(&n) => n.round() as i32,
                 _ => 9,
             },
             distance_scaling: scaling.unwrap_or(true),
@@ -51,7 +49,7 @@ impl RenderOptions {
                 Some(2) => Border::Waypoint,
                 _ => Border::None,
             },
-            names: names.unwrap_or(false),
+            names: names.unwrap_or(true),
         }
     }
 
@@ -94,7 +92,7 @@ mod tests {
             RenderOptions::from_values(None, None, None, None, None, None),
             RenderOptions::DEFAULT
         );
-        for v in [f64::NAN, f64::INFINITY, 2.0, 33.0, 6.5] {
+        for v in [f64::NAN, f64::INFINITY, 2.0, 33.0] {
             assert_eq!(
                 RenderOptions::from_values(None, None, Some(v), None, Some(99), None),
                 RenderOptions::DEFAULT
