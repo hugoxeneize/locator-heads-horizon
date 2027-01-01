@@ -2,7 +2,7 @@
   "locator_heads_horizon.enabled": "Enabled",
   "locator_heads_horizon.enabled.tooltip": "Disable Locator Heads and restore vanilla waypoint dots.",
   "locator_heads_horizon.render_player_heads": "Player heads",
-  "locator_heads_horizon.render_player_heads.tooltip": "Replace eligible player markers with the verified skin face and hat.",
+  "locator_heads_horizon.render_player_heads.tooltip": "Replace eligible player markers with Horizon’s resolved face and hat (custom skin or its default).",
   "locator_heads_horizon.head_size": "Head size",
   "locator_heads_horizon.head_size.tooltip": "Near head width in GUI pixels. Large values can overlap the rest of the HUD.",
   "locator_heads_horizon.distance_scaling": "Distance scaling",
