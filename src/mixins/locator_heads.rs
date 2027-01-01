@@ -107,12 +107,18 @@ fn locator_heads(
     }
     let draws = tagged.draw(&view);
     drop(tagged);
+    // Match Horizon's own player-list input and playing-screen gate. This
+    // honors a remapped list key, avoids stale previous-frame state and
+    // does not expose labels for hidden/unresolved waypoints.
+    let show_names = options.names
+        && game.screen == crate::game::Screen::Playing
+        && game.keys.held(horizon_client::actions::Action::Playerlist);
     let per_head =
         2 + if options.border != mod_locator_heads_horizon::Border::None {
             4
         } else {
             0
-        } + usize::from(options.names);
+        } + usize::from(show_names);
     let mut out = Vec::with_capacity(draws.len() * per_head);
     let mut labels = Vec::new();
     for mut draw in draws {
@@ -226,7 +232,7 @@ fn locator_heads(
                         tex: [64, 64],
                         color: u32::MAX,
                     });
-                    if options.names {
+                    if show_names {
                         // Use the existing tab profile's name, never an untrusted
                         // formatted tab-list display component or a named-target identifier.
                         let name = &player.name;

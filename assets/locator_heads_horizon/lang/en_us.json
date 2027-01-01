@@ -12,6 +12,6 @@
   "locator_heads_horizon.border.none": "None",
   "locator_heads_horizon.border.white": "White",
   "locator_heads_horizon.border.waypoint": "Waypoint / team color",
-  "locator_heads_horizon.names": "Player names",
-  "locator_heads_horizon.names.tooltip": "Show a visible player’s profile name above their head where it fits."
+  "locator_heads_horizon.names": "Names while player list is held",
+  "locator_heads_horizon.names.tooltip": "Show eligible visible player names only while holding the player-list key (Tab by default)."
 }
