@@ -68,7 +68,13 @@ impl Game<'_> {
     fn visual_ticks(&self) -> u64 { 42 }
     fn player_face_skin(&self, id: u128) -> String {
         self.skin_resolves.set(self.skin_resolves.get() + 1);
-        self.residents.get(&id).map_or("default", String::as_str).to_owned()
+        let profile = self.remote.as_ref().filter(|r| r.tab_players.contains_key(&id))
+            .expect("must never resolve an unrelated UUID");
+        let lookup = profile.skins.get(&id);
+        match (lookup, self.residents.get(&id)) {
+            (Some(selected), Some(resident)) if selected == resident => resident.clone(),
+            _ => horizon_client::tab_list::default_skin(id).to_owned(),
+        }
     }
 }
 

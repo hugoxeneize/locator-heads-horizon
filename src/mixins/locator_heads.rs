@@ -33,12 +33,12 @@ fn locator_heads(
         return ::core::ops::ControlFlow::Continue(());
     };
     let entries = game.waypoints.entries();
-    if remote.skins.is_empty() {
+    if remote.tab_players.is_empty() {
         return ::core::ops::ControlFlow::Continue(());
     }
     if !entries.iter().any(|w| {
         matches!(w.id, horizon_protocol::packets::play::WaypointId::Uuid(id)
-            if remote.skins.contains_key(&id) && remote.tab_players.contains_key(&id))
+            if remote.tab_players.contains_key(&id))
     }) {
         return ::core::ops::ControlFlow::Continue(());
     }
@@ -136,137 +136,135 @@ fn locator_heads(
             let original = &entries[*color as usize];
             if let horizon_protocol::packets::play::WaypointId::Uuid(id) = original.id
                 && let Some(player) = remote.tab_players.get(&id)
-                && let Some(key) = remote.skins.get(&id)
             {
+                // Use the exact PlayerInfo UUID already known to this connection.
+                // Horizon resolves its own resident skin or canonical default while
+                // absent/pending/evicted, without querying non-player profile UUIDs.
                 let resolved_skin = game.player_face_skin(id);
-                if resolved_skin == *key {
-                    // Match tab_list::face's two blits, moving the owned resolver
-                    // result into the face layer and cloning it once for the hat.
-                    // Reuse the sprite selected by ClientWaypoints::draw; its
-                    // style slot is the distance stage, so no distance is redone.
-                    let style = game.waypoint_styles.get(&original.style);
-                    let mut stage = None;
-                    let mut ambiguous = false;
-                    if style.sprites.len() == 4 {
-                        for (index, candidate) in style.sprites.iter().enumerate() {
-                            if candidate.as_str() == sprite.as_ref() {
-                                if stage.replace(index).is_some() {
-                                    ambiguous = true;
-                                    break;
-                                }
+                // Match tab_list::face's two blits, moving the owned resolver
+                // result into the face layer and cloning it once for the hat.
+                // Reuse the sprite selected by ClientWaypoints::draw; its
+                // style slot is the distance stage, so no distance is redone.
+                let style = game.waypoint_styles.get(&original.style);
+                let mut stage = None;
+                let mut ambiguous = false;
+                if style.sprites.len() == 4 {
+                    for (index, candidate) in style.sprites.iter().enumerate() {
+                        if candidate.as_str() == sprite.as_ref() {
+                            if stage.replace(index).is_some() {
+                                ambiguous = true;
+                                break;
                             }
                         }
                     }
-                    let stage_size = if ambiguous || style.sprites.len() != 4 {
-                        9
-                    } else {
-                        match stage {
-                            Some(0) => 9,
-                            Some(1) => 8,
-                            Some(2) => 6,
-                            Some(3) => 5,
-                            _ => 9,
-                        }
-                    };
-                    // GuiDraw positions are integer pixels. Odd sizes center
-                    // exactly; even sizes use the nearest half-pixel placement.
-                    let size = if options.distance_scaling {
-                        ((options.head_size * stage_size + 4) / 9).max(1)
-                    } else {
-                        options.head_size
-                    };
-                    let offset = (9 - size) / 2;
-                    let head_x = *x + offset;
-                    let head_y = *y + offset;
-                    // Four nonoverlapping one-pixel strips preserve transparent face pixels.
-                    // The tagged color is an index, never the original waypoint color.
-                    let border = match options.border {
-                        mod_locator_heads_horizon::Border::None => None,
-                        mod_locator_heads_horizon::Border::White => Some(u32::MAX),
-                        mod_locator_heads_horizon::Border::Waypoint => {
-                            Some(locator_waypoint_color(original))
-                        }
-                    };
-                    if let Some(color) = border {
-                        let l = head_x - 1;
-                        let r = head_x + size + 1;
-                        let top = head_y - 1;
-                        let bottom = head_y + size + 1;
-                        for (x0, y0, x1, y1) in [
-                            (l, top, r, top + 1),
-                            (l, bottom - 1, r, bottom),
-                            (l, top + 1, l + 1, bottom - 1),
-                            (r - 1, top + 1, r, bottom - 1),
-                        ] {
-                            out.push(GuiDraw::Fill {
-                                x0,
-                                y0,
-                                x1,
-                                y1,
-                                color,
-                            });
-                        }
-                    }
-                    let hat_skin = resolved_skin.clone();
-                    out.push(GuiDraw::Blit {
-                        texture: std::borrow::Cow::Owned(resolved_skin),
-                        blend: horizon_client::hud_layout::Blend::Textured,
-                        x: head_x,
-                        y: head_y,
-                        w: size,
-                        h: size,
-                        uv: [8.0, 8.0],
-                        src: [8, 8],
-                        tex: [64, 64],
-                        color: u32::MAX,
-                    });
-                    out.push(GuiDraw::Blit {
-                        texture: std::borrow::Cow::Owned(hat_skin),
-                        blend: horizon_client::hud_layout::Blend::Textured,
-                        x: head_x,
-                        y: head_y,
-                        w: size,
-                        h: size,
-                        uv: [40.0, 8.0],
-                        src: [8, 8],
-                        tex: [64, 64],
-                        color: u32::MAX,
-                    });
-                    if show_names {
-                        // Use the existing tab profile's name, never an untrusted
-                        // formatted tab-list display component or a named-target identifier.
-                        let name = &player.name;
-                        if !name.is_empty()
-                            && name.len() <= 16
-                            && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
-                        {
-                            let text = horizon_client::text::Text::literal(name.clone());
-                            let width = game.gui.atlas.font.width_text(&text).ceil() as i32;
-                            // Clear upward arrows and the tallest possible configured head
-                            // on the shared locator row, not just this distant head.
-                            let top = (*y + (9 - options.head_size) / 2
-                                - i32::from(border.is_some())
-                                - 10)
-                                .min(*y - 16);
-                            if width > 0 && width < gui_width && top >= 0 {
-                                let x =
-                                    (head_x + (size - width) / 2).clamp(0, gui_width - width - 1);
-                                labels.push((
-                                    x,
-                                    x + width + 1,
-                                    GuiDraw::Text {
-                                        text,
-                                        x,
-                                        y: top,
-                                        color: u32::MAX,
-                                        shadow: true,
-                                    },
-                                ));
-                            }
-                        }
-                    }
-                    continue;
                 }
+                let stage_size = if ambiguous || style.sprites.len() != 4 {
+                    9
+                } else {
+                    match stage {
+                        Some(0) => 9,
+                        Some(1) => 8,
+                        Some(2) => 6,
+                        Some(3) => 5,
+                        _ => 9,
+                    }
+                };
+                // GuiDraw positions are integer pixels. Odd sizes center
+                // exactly; even sizes use the nearest half-pixel placement.
+                let size = if options.distance_scaling {
+                    ((options.head_size * stage_size + 4) / 9).max(1)
+                } else {
+                    options.head_size
+                };
+                let offset = (9 - size) / 2;
+                let head_x = *x + offset;
+                let head_y = *y + offset;
+                // Four nonoverlapping one-pixel strips preserve transparent face pixels.
+                // The tagged color is an index, never the original waypoint color.
+                let border = match options.border {
+                    mod_locator_heads_horizon::Border::None => None,
+                    mod_locator_heads_horizon::Border::White => Some(u32::MAX),
+                    mod_locator_heads_horizon::Border::Waypoint => {
+                        Some(locator_waypoint_color(original))
+                    }
+                };
+                if let Some(color) = border {
+                    let l = head_x - 1;
+                    let r = head_x + size + 1;
+                    let top = head_y - 1;
+                    let bottom = head_y + size + 1;
+                    for (x0, y0, x1, y1) in [
+                        (l, top, r, top + 1),
+                        (l, bottom - 1, r, bottom),
+                        (l, top + 1, l + 1, bottom - 1),
+                        (r - 1, top + 1, r, bottom - 1),
+                    ] {
+                        out.push(GuiDraw::Fill {
+                            x0,
+                            y0,
+                            x1,
+                            y1,
+                            color,
+                        });
+                    }
+                }
+                let hat_skin = resolved_skin.clone();
+                out.push(GuiDraw::Blit {
+                    texture: std::borrow::Cow::Owned(resolved_skin),
+                    blend: horizon_client::hud_layout::Blend::Textured,
+                    x: head_x,
+                    y: head_y,
+                    w: size,
+                    h: size,
+                    uv: [8.0, 8.0],
+                    src: [8, 8],
+                    tex: [64, 64],
+                    color: u32::MAX,
+                });
+                out.push(GuiDraw::Blit {
+                    texture: std::borrow::Cow::Owned(hat_skin),
+                    blend: horizon_client::hud_layout::Blend::Textured,
+                    x: head_x,
+                    y: head_y,
+                    w: size,
+                    h: size,
+                    uv: [40.0, 8.0],
+                    src: [8, 8],
+                    tex: [64, 64],
+                    color: u32::MAX,
+                });
+                if show_names {
+                    // Use the existing tab profile's name, never an untrusted
+                    // formatted tab-list display component or a named-target identifier.
+                    let name = &player.name;
+                    if !name.is_empty()
+                        && name.len() <= 16
+                        && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                    {
+                        let text = horizon_client::text::Text::literal(name.clone());
+                        let width = game.gui.atlas.font.width_text(&text).ceil() as i32;
+                        // Clear upward arrows and the tallest possible configured head
+                        // on the shared locator row, not just this distant head.
+                        let top =
+                            (*y + (9 - options.head_size) / 2 - i32::from(border.is_some()) - 10)
+                                .min(*y - 16);
+                        if width > 0 && width < gui_width && top >= 0 {
+                            let x = (head_x + (size - width) / 2).clamp(0, gui_width - width - 1);
+                            labels.push((
+                                x,
+                                x + width + 1,
+                                GuiDraw::Text {
+                                    text,
+                                    x,
+                                    y: top,
+                                    color: u32::MAX,
+                                    shadow: true,
+                                },
+                            ));
+                        }
+                    }
+                }
+                continue;
             }
             // Restore exactly ClientWaypoints::draw's explicit or hash tint.
             *color = locator_waypoint_color(original);

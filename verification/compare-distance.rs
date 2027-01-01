@@ -55,7 +55,13 @@ impl Game<'_> {
     fn visual_ticks(&self) -> u64 { 42 }
     fn player_face_skin(&self, id: u128) -> String {
         self.requests.borrow_mut().push(id);
-        self.residents.get(&id).copied().unwrap_or("default").into()
+        let profile = self.remote.as_ref().filter(|r| r.tab_players.contains_key(&id))
+            .expect("must never resolve an unrelated UUID");
+        let selected = profile.skins.get(&id).map(String::as_str);
+        match (selected, self.residents.get(&id).copied()) {
+            (Some(selected), Some(resident)) if selected == resident => resident.to_owned(),
+            _ => horizon_client::tab_list::default_skin(id).to_owned(),
+        }
     }
 }
 include!(env!("VANILLA_SOURCE"));
@@ -140,15 +146,44 @@ fn overlap_order_clipping_and_arrows() {
 }
 
 #[test]
-fn missing_and_nonplayers_keep_exact_draws() {
+fn known_missing_skin_uses_canonical_default_unknown_waypoints_remain_exact() {
     let mut g = scene();
-    for (id, tint) in [(3,None), (5,Some(0)), (6,Some(1)), (7,Some(-1)), (u128::MAX-7,None)] {
+    // Two known profiles lack a resident custom skin; three unrelated UUIDs
+    // and nonplayer named targets must never enter the face resolver.
+    for (id, tint) in [(3,Some(0x12345678)), (5,Some(0)), (6,Some(1)), (7,Some(-1)), (u128::MAX-7,None)] {
         track(&mut g, WaypointId::Uuid(id), WaypointTarget::Block([0, -25, 10]), tint);
     }
     track(&mut g, WaypointId::Name("λ🚩".into()), WaypointTarget::Azimuth(0.), None);
     track(&mut g, WaypointId::Name("tag".into()), WaypointTarget::Chunk([0, 4]), Some(2));
-    assert_eq!(run(&g), g.locator_bar_draws(427, 240));
-    assert_eq!(*g.requests.borrow(), [3]); // known, skin not resident
+    let stock = g.locator_bar_draws(427,240);
+    let out = run(&g);
+    let heads: Vec<_> = out.iter().filter_map(|v| match v {
+        GuiDraw::Blit{texture,uv:[8.,8.],..} => Some(texture.as_ref()),
+        _=>None
+    }).collect();
+    assert_eq!(heads,[horizon_client::tab_list::default_skin(3),horizon_client::tab_list::default_skin(5)]);
+    // The known profiles' unique explicit primary tints identify their stock
+    // markers. Everything else (including all arrows) must be byte-exact.
+    let mut expected=Vec::new();
+    for v in stock {
+        match v {
+            GuiDraw::Sprite{x,y,w:9,h:9,color:0x12345678,..} =>
+                horizon_client::tab_list::face(&mut expected,horizon_client::tab_list::default_skin(3),x,y,9,true,false,u32::MAX),
+            GuiDraw::Sprite{x,y,w:9,h:9,color:0,..} =>
+                horizon_client::tab_list::face(&mut expected,horizon_client::tab_list::default_skin(5),x,y,9,true,false,u32::MAX),
+            other => expected.push(other),
+        }
+    }
+    assert_eq!(out,expected);
+    let mut only_unknown = scene();
+    for (id,tint) in [(6,Some(1)),(7,Some(-1)),(u128::MAX-7,None)] {
+        track(&mut only_unknown,WaypointId::Uuid(id),WaypointTarget::Block([0,-25,10]),tint);
+    }
+    track(&mut only_unknown,WaypointId::Name("λ🚩".into()),WaypointTarget::Azimuth(0.),None);
+    track(&mut only_unknown,WaypointId::Name("tag".into()),WaypointTarget::Chunk([0,4]),Some(2));
+    assert_eq!(run(&only_unknown),only_unknown.locator_bar_draws(427,240));
+    assert!(only_unknown.requests.borrow().is_empty());
+    assert_eq!(*g.requests.borrow(),[3,5]);
 }
 
 #[test]
@@ -185,18 +220,40 @@ fn camera_sweep_and_stable_ties() {
     }
 }
 
+fn face_texture(draws: &[GuiDraw]) -> &str {
+    let [GuiDraw::Blit{texture,uv:[8.,8.],..},GuiDraw::Blit{texture:hat,uv:[40.,8.],..}]=draws else { panic!("expected face+hat: {draws:?}") };
+    assert_eq!(texture,hat);
+    texture.as_ref()
+}
+
 #[test]
-fn resolved_skin_appears_and_leaves_without_cached_state() {
+fn resolved_skin_updates_default_custom_evicted_then_missing_profile() {
     let mut g = scene();
     track(&mut g, WaypointId::Uuid(3), WaypointTarget::Azimuth(0.), None);
     let stock = g.locator_bar_draws(427, 240);
-    assert_eq!(run(&g), stock);
+    assert_eq!(face_texture(&run(&g)),horizon_client::tab_list::default_skin(3));
     g.residents.insert(3, "skins/3");
-    assert!(matches!(run(&g).as_slice(), [GuiDraw::Blit { uv: [8., 8.], .. },
-                                         GuiDraw::Blit { uv: [40., 8.], .. }]));
+    assert_eq!(face_texture(&run(&g)),"skins/3");
+    g.residents.remove(&3);
+    assert_eq!(face_texture(&run(&g)),horizon_client::tab_list::default_skin(3));
     g.remote.as_mut().unwrap().tab_players.remove(&3);
     assert_eq!(run(&g), stock);
-    assert_eq!(*g.requests.borrow(), [3, 3]);
+    assert_eq!(*g.requests.borrow(), [3,3,3]);
+}
+
+#[test]
+fn offline_players_with_empty_custom_skin_map_use_existing_profile_default() {
+    let mut g = player_waypoint_at(40,"minecraft:default");
+    g.remote.as_mut().unwrap().skins.clear();
+    g.residents.clear();
+    let draws = run(&g);
+    assert_eq!(face_texture(&draws),horizon_client::tab_list::default_skin(1));
+    assert_eq!(*g.requests.borrow(),[1]);
+    // An offline/nonpremium profile can later acquire a game-resolved skin.
+    g.remote.as_mut().unwrap().skins.insert(1,"skins/of-offline".into());
+    g.residents.insert(1,"skins/of-offline");
+    assert_eq!(face_texture(&run(&g)),"skins/of-offline");
+    assert_eq!(*g.requests.borrow(),[1,1]);
 }
 
 #[test]
@@ -344,9 +401,14 @@ fn names_only_for_eligible_visible_profile_and_centered() {
     assert_eq!(text.plain(), "Player1");
     assert_eq!(*tx, x + (w-42)/2);
     assert!(*ty <= y-10 && *shadow);
-    // When the resolved skin is missing, retain the exact vanilla draw.
+    // Missing resident custom skin still shows the same known profile's canonical default and name.
     g.residents.clear();
-    assert_eq!(with_options(&g,opts), g.locator_bar_draws(427,240));
+    let fallback=with_options(&g,opts);
+    assert!(matches!(&fallback[0],GuiDraw::Blit{texture,..} if texture.as_ref()==horizon_client::tab_list::default_skin(1)));
+    assert!(matches!(&fallback[2],GuiDraw::Text{text,..} if text.plain()=="Player1"));
+    let saved_profile=g.remote.as_mut().unwrap().tab_players.remove(&1).unwrap();
+    assert_eq!(with_options(&g,opts),g.locator_bar_draws(427,240));
+    g.remote.as_mut().unwrap().tab_players.insert(1,saved_profile);
     // A server-supplied formatting or multiline profile string is not a normal username.
     g.residents.insert(1,"skins/1");
     g.remote.as_mut().unwrap().tab_players.get_mut(&1).unwrap().name="bad\nlabel".into();
@@ -398,4 +460,17 @@ fn names_match_held_playerlist_key_and_current_playing_screen() {
     g.screen = game::Screen::Playing;
     g.keys.release(&horizon_client::actions::Action::Playerlist.key().unwrap(), horizon_client::held::Source::Keyboard);
     assert_eq!(with_options(&g,opts),heads);
+}
+
+#[test]
+fn hidden_and_camera_offline_profiles_never_resolved_or_labeled() {
+    let mut g=scene();
+    g.remote.as_mut().unwrap().skins.clear();
+    g.residents.clear();
+    g.keys.press(horizon_client::actions::Action::Playerlist.key().unwrap(), horizon_client::held::Source::Keyboard);
+    // Camera's own UUID and another player behind the camera remain invisible.
+    track(&mut g,WaypointId::Uuid(99),WaypointTarget::Block([0,1,40]),None);
+    track(&mut g,WaypointId::Uuid(5),WaypointTarget::Block([0,1,-40]),None);
+    assert!(run(&g).is_empty());
+    assert!(g.requests.borrow().is_empty());
 }

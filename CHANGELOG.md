@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0-alpha.5 (development candidate)
+
+- Known visible PlayerInfo UUID waypoints no longer require an already-resident custom skin. Horizon's existing player-list face resolver supplies the current custom or UUID-specific default texture, including for offline-mode profiles.
+- Preserve strict exact-UUID PlayerInfo and vanilla visibility gates; no separate downloader, unsigned skin override, name lookup or external UUID fallback.
+- Retain alpha.4 startup settings, slider and held-key names fixes. Alpha.5 live offline-player confirmation remains pending.
+
 ## 0.2.0-alpha.4 (development candidate)
 
 - Fix startup settings snapshot: read persisted values via the Setup/Config/Reloading-safe raw SDK setting operation, using the same registered SettingSpecs; refresh at world load and after changes.
